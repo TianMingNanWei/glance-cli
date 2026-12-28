@@ -203,32 +203,36 @@ impl Topology {
             } != 0
             {
                 let mut offset = 0usize;
-                while offset + std::mem::size_of::<SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX>()
-                    <= byte_len as usize
-                {
+                while offset + 8 <= byte_len as usize {
                     let info = unsafe {
                         &*(buffer.as_ptr().add(offset)
                             as *const SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX)
                     };
-                    if info.Size == 0 {
+                    let size = info.Size as usize;
+                    if size < 8 || offset + size > byte_len as usize {
                         break;
                     }
                     if info.Relationship == RelationProcessorCore {
                         let proc = unsafe { &info.Anonymous.Processor };
                         let class = proc.EfficiencyClass;
-                        let group_mask = proc.GroupMask[0];
-                        let base = group_mask.Group as usize * 64;
-                        let mut mask = group_mask.Mask;
-                        while mask != 0 {
-                            let bit = mask.trailing_zeros() as usize;
-                            let core = base + bit;
-                            if core < logical {
-                                buckets.entry(class).or_default().push(core);
+                        let group_count = (proc.GroupCount as usize).max(1);
+                        let groups = unsafe {
+                            std::slice::from_raw_parts(proc.GroupMask.as_ptr(), group_count)
+                        };
+                        for group_mask in groups {
+                            let base = group_mask.Group as usize * 64;
+                            let mut mask = group_mask.Mask;
+                            while mask != 0 {
+                                let bit = mask.trailing_zeros() as usize;
+                                let core = base + bit;
+                                if core < logical {
+                                    buckets.entry(class).or_default().push(core);
+                                }
+                                mask &= mask - 1;
                             }
-                            mask &= mask - 1;
                         }
                     }
-                    offset += info.Size as usize;
+                    offset += size;
                 }
             }
         }
