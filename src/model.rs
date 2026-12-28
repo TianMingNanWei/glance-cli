@@ -6,11 +6,33 @@ pub struct HostInfo {
     pub host_name: String,
     pub chip: String,
     pub model: String,
+    pub os_name: String,
     pub os_version: String,
     pub os_build: String,
     pub logical_cores: u32,
     pub memory_bytes: u64,
     pub uptime_seconds: u64,
+}
+
+impl HostInfo {
+    pub fn os_label(&self) -> String {
+        let base = if self.os_version.is_empty() {
+            self.os_name.clone()
+        } else if self.os_name.is_empty() || self.os_name.contains(&self.os_version) {
+            if self.os_name.is_empty() {
+                self.os_version.clone()
+            } else {
+                self.os_name.clone()
+            }
+        } else {
+            format!("{} {}", self.os_name, self.os_version)
+        };
+        if self.os_build.is_empty() {
+            base
+        } else {
+            format!("{base} ({})", self.os_build)
+        }
+    }
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -51,6 +73,7 @@ pub struct Gpu {
     pub frequency_hz: Option<f64>,
     pub power_watts: Option<f64>,
     pub active: Option<f64>,
+    pub temperature_c: Option<f64>,
 }
 
 #[derive(Clone, Debug, Serialize)]

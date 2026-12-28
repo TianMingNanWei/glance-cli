@@ -7,6 +7,7 @@ pub fn current() -> HostInfo {
         host_name: sysctl_string("kern.hostname").unwrap_or_default(),
         chip: sysctl_string("machdep.cpu.brand_string").unwrap_or_else(|| "Unknown".into()),
         model: sysctl_string("hw.model").unwrap_or_default(),
+        os_name: "macOS".into(),
         os_version: sysctl_string("kern.osproductversion").unwrap_or_default(),
         os_build: sysctl_string("kern.osversion").unwrap_or_default(),
         logical_cores: sysctl_u32("hw.logicalcpu").unwrap_or(1),

@@ -22,8 +22,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The oldest supported macOS and the newest runner.
-        os: [macos-14, macos-26]
+        os:
+          - macos-15
+          - macos-26
+          - ubuntu-24.04
+          - ubuntu-24.04-arm
+          - windows-latest
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -44,11 +48,21 @@ jobs:
         run: cargo test --locked
 
       - name: Render a frame off screen
-        run: GLANCE_COLS=120 GLANCE_ROWS=34 cargo test --locked render_preview -- --ignored
+        env:
+          GLANCE_COLS: "120"
+          GLANCE_ROWS: "34"
+        run: cargo test --locked render_preview -- --ignored
 
   msrv:
-    name: Minimum Rust (1.88)
-    runs-on: macos-26
+    name: Minimum Rust (1.88, ${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - macos-15
+          - ubuntu-24.04
+          - windows-latest
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
 

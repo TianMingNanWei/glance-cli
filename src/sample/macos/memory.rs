@@ -1,5 +1,5 @@
+use super::host::{sysctl_u32, sysctl_u64};
 use crate::model::Memory;
-use crate::sample::host::{sysctl_u32, sysctl_u64};
 use std::ffi::CString;
 
 const HOST_VM_INFO64: i32 = 4;

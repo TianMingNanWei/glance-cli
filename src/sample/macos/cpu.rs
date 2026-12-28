@@ -1,6 +1,6 @@
+use super::host::{sysctl_string, sysctl_u32};
 use crate::cf::{self, CFRelease};
 use crate::model::{Cluster, Core, Cpu};
-use crate::sample::host::{sysctl_string, sysctl_u32};
 use std::ffi::CString;
 
 const PROCESSOR_CPU_LOAD_INFO: i32 = 2;

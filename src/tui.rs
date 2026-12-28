@@ -337,16 +337,9 @@ impl App {
     }
 
     fn terminate(&mut self, pid: i32, name: &str, force: bool) {
-        let (signal, label) = if force {
-            (libc::SIGKILL, "SIGKILL")
-        } else {
-            (libc::SIGTERM, "SIGTERM")
-        };
-        if unsafe { libc::kill(pid, signal) } == 0 {
-            self.notify(format!("Sent {label} to {name} ({pid})"), BATTERY);
-        } else {
-            let error = std::io::Error::last_os_error();
-            self.notify(format!("Couldn't stop {name}: {error}"), ALERT);
+        match crate::platform::terminate_process(pid, force) {
+            Ok(label) => self.notify(format!("Sent {label} to {name} ({pid})"), BATTERY),
+            Err(error) => self.notify(format!("Couldn't stop {name}: {error}"), ALERT),
         }
     }
 }
@@ -539,7 +532,7 @@ fn header(frame: &mut Frame, area: Rect, app: &App, snapshot: &Snapshot) {
     let inner = block.inner(area);
     frame.render_widget(block, area);
 
-    let fields = vec![
+    let mut fields = vec![
         vec![Span::styled(
             host.host_name.clone(),
             Style::new().fg(TEXT).add_modifier(Modifier::BOLD),
@@ -549,12 +542,11 @@ fn header(frame: &mut Frame, area: Rect, app: &App, snapshot: &Snapshot) {
             Span::styled("up ", Style::new().fg(DIM)),
             Span::styled(duration(host.uptime_seconds), Style::new().fg(BATTERY)),
         ],
-        vec![Span::styled(
-            format!("macOS {} ({})", host.os_version, host.os_build),
-            Style::new().fg(TEXT),
-        )],
-        vec![Span::styled(host.model.clone(), Style::new().fg(DIM))],
+        vec![Span::styled(host.os_label(), Style::new().fg(TEXT))],
     ];
+    if !host.model.is_empty() {
+        fields.push(vec![Span::styled(host.model.clone(), Style::new().fg(DIM))]);
+    }
 
     let mut right = Vec::new();
     if let Some(battery) = &snapshot.battery {
@@ -756,21 +748,20 @@ fn popup_area(area: Rect, width: u16, height: u16) -> Rect {
 }
 
 fn help_popup(frame: &mut Frame, area: Rect) {
+    let (stop_help, force_help) = crate::platform::stop_help_labels();
+    let process_keys = [
+        ("↑ ↓  j k", "move the selection"),
+        ("PgUp PgDn", "move ten rows"),
+        ("g G  Home End", "jump to the first or last row"),
+        ("mouse", "scroll, or click a row to select it"),
+        ("/", "search by name, identifier, path, or PID"),
+        ("c m p n t", "sort by CPU, memory, PID, name, threads"),
+        ("r", "reverse the order (same sort key also reverses)"),
+        ("x  Delete", stop_help),
+        ("X", force_help),
+    ];
     let sections: [(&str, &[(&str, &str)]); 3] = [
-        (
-            "Processes",
-            &[
-                ("↑ ↓  j k", "move the selection"),
-                ("PgUp PgDn", "move ten rows"),
-                ("g G  Home End", "jump to the first or last row"),
-                ("mouse", "scroll, or click a row to select it"),
-                ("/", "search by name, bundle ID, path, or PID"),
-                ("c m p n t", "sort by CPU, memory, PID, name, threads"),
-                ("r", "reverse the order (same sort key also reverses)"),
-                ("x  Delete", "stop the selected process (SIGTERM)"),
-                ("X", "force quit the selected process (SIGKILL)"),
-            ],
-        ),
+        ("Processes", &process_keys),
         (
             "View",
             &[
@@ -886,11 +877,7 @@ fn about_popup(frame: &mut Frame, area: Rect, now: f64) {
 }
 
 fn confirm_popup(frame: &mut Frame, area: Rect, pid: i32, name: &str, force: bool) {
-    let (verb, signal) = if force {
-        ("Force quit", "SIGKILL — unsaved work is lost")
-    } else {
-        ("Stop", "SIGTERM — the process can clean up first")
-    };
+    let (verb, signal) = crate::platform::stop_confirm_detail(force);
     let lines = vec![
         Line::from(vec![
             Span::styled(format!("{verb} "), Style::new().fg(TEXT)),
@@ -1180,9 +1167,14 @@ fn power_panel(frame: &mut Frame, area: Rect, app: &App, snapshot: &Snapshot) {
         ),
         None => Span::styled(" NPU n/a ", Style::new().fg(DIM)),
     };
+    let title = if snapshot.npu.supported || snapshot.npu.power_watts.is_some() {
+        "Power · NPU · Thermal"
+    } else {
+        "Power · Thermal"
+    };
     let block = panel(
         area.width,
-        "Power · NPU · Thermal",
+        title,
         "⚡",
         POWER,
         Some(badge(
@@ -1242,27 +1234,46 @@ fn power_panel(frame: &mut Frame, area: Rect, app: &App, snapshot: &Snapshot) {
         Constraint::Min(1),
     ])
     .split(columns[1]);
-    frame.render_widget(
-        Paragraph::new(Line::from(vec![
-            npu_state,
-            Span::styled(
-                format!(
-                    " {}",
-                    snapshot
-                        .npu
-                        .power_watts
-                        .map(watts)
-                        .unwrap_or_else(|| "—".into())
+    if snapshot.npu.supported || snapshot.npu.power_watts.is_some() {
+        frame.render_widget(
+            Paragraph::new(Line::from(vec![
+                npu_state,
+                Span::styled(
+                    format!(
+                        " {}",
+                        snapshot
+                            .npu
+                            .power_watts
+                            .map(watts)
+                            .unwrap_or_else(|| "—".into())
+                    ),
+                    Style::new().fg(TEXT),
                 ),
-                Style::new().fg(TEXT),
-            ),
-        ])),
-        right[0],
-    );
-    let temperature = snapshot.cpu.temperature_c;
+            ])),
+            right[0],
+        );
+    } else {
+        let gpu_temp = snapshot.gpu.temperature_c;
+        frame.render_widget(
+            Paragraph::new(Line::from(vec![
+                Span::styled("gpu temp ", Style::new().fg(DIM)),
+                Span::styled(
+                    gpu_temp.map(celsius).unwrap_or_else(|| "—".into()),
+                    Style::new()
+                        .fg(heat(gpu_temp.unwrap_or(0.0) / 100.0))
+                        .add_modifier(Modifier::BOLD),
+                ),
+            ])),
+            right[0],
+        );
+    }
+    let (temp_label, temperature) = match snapshot.cpu.temperature_c {
+        Some(temp) => ("die temp ", Some(temp)),
+        None => ("temp ", snapshot.gpu.temperature_c),
+    };
     frame.render_widget(
         Paragraph::new(Line::from(vec![
-            Span::styled("die temp ", Style::new().fg(DIM)),
+            Span::styled(temp_label, Style::new().fg(DIM)),
             Span::styled(
                 temperature.map(celsius).unwrap_or_else(|| "—".into()),
                 Style::new()
@@ -1305,7 +1316,11 @@ fn memory_panel(frame: &mut Frame, area: Rect, app: &App, snapshot: &Snapshot) {
         area.width,
         "Memory",
         "▤",
-        alert(app, MEMORY, memory.pressure != "normal"),
+        alert(
+            app,
+            MEMORY,
+            matches!(memory.pressure.as_str(), "warning" | "critical"),
+        ),
         Some(badge(
             format!(
                 "{} / {}",
@@ -1318,12 +1333,13 @@ fn memory_panel(frame: &mut Frame, area: Rect, app: &App, snapshot: &Snapshot) {
     let inner = block.inner(area);
     frame.render_widget(block, area);
 
+    let labels = crate::platform::memory_labels();
     let parts: [(&str, u64, Color); 5] = [
-        ("wired", memory.wired_bytes, Color::Rgb(255, 95, 120)),
-        ("active", memory.active_bytes, MEMORY),
-        ("compressed", memory.compressed_bytes, GPU),
-        ("inactive", memory.inactive_bytes, CPU),
-        ("free", memory.free_bytes, Color::Rgb(80, 85, 100)),
+        (labels[0], memory.wired_bytes, Color::Rgb(255, 95, 120)),
+        (labels[1], memory.active_bytes, MEMORY),
+        (labels[2], memory.compressed_bytes, GPU),
+        (labels[3], memory.inactive_bytes, CPU),
+        (labels[4], memory.free_bytes, Color::Rgb(80, 85, 100)),
     ];
     let rows = Layout::vertical(vec![Constraint::Length(1); 8]).split(inner);
     meter(
@@ -2256,15 +2272,7 @@ fn level_color(kind: &str) -> Color {
 }
 
 fn clock() -> String {
-    let now = unsafe { libc::time(std::ptr::null_mut()) };
-    let mut parts = unsafe { std::mem::zeroed::<libc::tm>() };
-    if unsafe { libc::localtime_r(&now, &mut parts) }.is_null() {
-        return String::new();
-    }
-    format!(
-        "{:02}:{:02}:{:02}",
-        parts.tm_hour, parts.tm_min, parts.tm_sec
-    )
+    crate::platform::local_clock()
 }
 
 // MARK: - Color
@@ -2352,14 +2360,18 @@ mod tests {
         }
         if std::env::var("GLANCE_DEMO").is_ok() {
             reading.host.host_name = "macbook-pro".into();
-            let home = std::env::var("HOME").unwrap_or_default();
+            let home = std::env::var("HOME")
+                .or_else(|_| std::env::var("USERPROFILE"))
+                .unwrap_or_default();
             reading.processes.retain(|process| {
-                ["com.apple.", "/System/", "/usr/", "/sbin/"]
+                ["com.apple.", "/System/", "/usr/", "/sbin/", "C:\\Windows\\"]
                     .iter()
                     .any(|prefix| process.identifier.starts_with(prefix))
             });
-            for process in &mut reading.processes {
-                process.identifier = process.identifier.replace(&home, "~");
+            if !home.is_empty() {
+                for process in &mut reading.processes {
+                    process.identifier = process.identifier.replace(&home, "~");
+                }
             }
         }
         if std::env::var("GLANCE_MODE").as_deref() == Ok("help") {

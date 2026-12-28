@@ -1,28 +1,29 @@
 mod about;
 mod anim;
+#[cfg(target_os = "macos")]
 mod cf;
 mod format;
 mod model;
+mod platform;
 mod sample;
+#[cfg(target_os = "macos")]
 mod soc;
 mod tui;
 
 use crate::format::{bytes, bytes_per_second, celsius, hertz, percent, watts};
 use crate::model::Snapshot;
+use crate::platform::print_line;
 use crate::sample::Sampler;
 use std::io::{self, IsTerminal};
 use std::time::Instant;
 
 fn main() {
-    // Exit quietly when a reader such as `head` closes the pipe, instead of panicking in println!.
-    unsafe {
-        libc::signal(libc::SIGPIPE, libc::SIG_DFL);
-    }
+    platform::init_stdio();
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
         Some("-h") | Some("--help") | Some("help") => print_help(),
         Some("-V") | Some("--version") | Some("version") => {
-            println!("glance {}", about::VERSION)
+            print_line(&format!("glance {}", about::VERSION))
         }
         Some("about") => print_about(),
         Some("snapshot") => snapshot(args.iter().any(|arg| arg == "--json")),
@@ -40,7 +41,7 @@ fn main() {
 }
 
 fn print_help() {
-    println!(
+    print_line(
         "\
 glance — full-screen system monitor
 
@@ -56,7 +57,7 @@ Keys in the live view (press ? for all of them):
   /                      search processes
   c m p n t  r           sort by CPU, memory, PID, name, threads; reverse
   x / X                  stop / force quit the selected process
-  space  + -  a          pause, refresh speed, animations"
+  space  + -  a          pause, refresh speed, animations",
     );
 }
 
@@ -72,16 +73,16 @@ fn print_about() {
                 (230, 115, 225),
                 (255, 110, 200),
             ][index];
-            println!("\x1b[1;38;2;{r};{g};{b}m{line}\x1b[0m");
+            print_line(&format!("\x1b[1;38;2;{r};{g};{b}m{line}\x1b[0m"));
         } else {
-            println!("{line}");
+            print_line(line);
         }
     }
-    println!();
-    println!("{} — {}", about::NAME, about::DESCRIPTION);
-    println!();
+    print_line("");
+    print_line(&format!("{} — {}", about::NAME, about::DESCRIPTION));
+    print_line("");
     for (label, value) in about::details() {
-        println!("  {label:<11} {value}");
+        print_line(&format!("  {label:<11} {value}"));
     }
 }
 
@@ -89,10 +90,7 @@ fn snapshot(json: bool) {
     let mut sampler = Sampler::new();
     let reading = sampler.sample(true);
     if json {
-        println!(
-            "{}",
-            serde_json::to_string_pretty(&reading).unwrap_or_else(|_| "{}".into())
-        );
+        print_line(&serde_json::to_string_pretty(&reading).unwrap_or_else(|_| "{}".into()));
         return;
     }
     print_reading(&reading);
@@ -100,11 +98,18 @@ fn snapshot(json: bool) {
 
 fn print_reading(reading: &Snapshot) {
     let host = &reading.host;
-    println!(
-        "{}  {}  {}  macOS {} ({})",
-        host.host_name, host.chip, host.model, host.os_version, host.os_build
-    );
-    println!(
+    let model = if host.model.is_empty() {
+        String::new()
+    } else {
+        format!("  {}", host.model)
+    };
+    print_line(&format!(
+        "{}  {}{model}  {}",
+        host.host_name,
+        host.chip,
+        host.os_label()
+    ));
+    print_line(&format!(
         "CPU {}  {}  {}",
         percent(reading.cpu.utilization),
         reading
@@ -117,14 +122,14 @@ fn print_reading(reading: &Snapshot) {
             .temperature_c
             .map(celsius)
             .unwrap_or_else(|| "n/a".into())
-    );
+    ));
     for cluster in &reading.cpu.clusters {
         let name = if cluster.name.is_empty() {
             cluster.kind.as_str()
         } else {
             cluster.name.as_str()
         };
-        println!(
+        print_line(&format!(
             "  {name} ×{}  {}  {}  {}",
             cluster.core_count,
             percent(cluster.utilization),
@@ -136,10 +141,20 @@ fn print_reading(reading: &Snapshot) {
                 .power_watts
                 .map(watts)
                 .unwrap_or_else(|| "n/a".into())
-        );
+        ));
     }
-    println!(
-        "GPU {}  {}  {}  {}",
+    let gpu_name = if reading.gpu.name.is_empty() {
+        String::new()
+    } else {
+        format!(" ({})", reading.gpu.name)
+    };
+    let gpu_temp = reading
+        .gpu
+        .temperature_c
+        .map(|temp| format!("  {}", celsius(temp)))
+        .unwrap_or_default();
+    print_line(&format!(
+        "GPU{gpu_name} {}  {}  {}  {}{gpu_temp}",
         reading
             .gpu
             .utilization
@@ -160,21 +175,23 @@ fn print_reading(reading: &Snapshot) {
             .power_watts
             .map(watts)
             .unwrap_or_else(|| "n/a".into())
-    );
-    let npu = match reading.npu.active {
-        Some(true) => "active",
-        Some(false) => "idle",
-        None => "n/a",
-    };
-    println!(
-        "NPU {npu}  {}",
-        reading
-            .npu
-            .power_watts
-            .map(watts)
-            .unwrap_or_else(|| "n/a".into())
-    );
-    println!(
+    ));
+    if reading.npu.supported || reading.npu.power_watts.is_some() {
+        let npu = match reading.npu.active {
+            Some(true) => "active",
+            Some(false) => "idle",
+            None => "n/a",
+        };
+        print_line(&format!(
+            "NPU {npu}  {}",
+            reading
+                .npu
+                .power_watts
+                .map(watts)
+                .unwrap_or_else(|| "n/a".into())
+        ));
+    }
+    print_line(&format!(
         "Power CPU {}  GPU {}  NPU {}  memory {}  chip {}",
         reading
             .power
@@ -201,7 +218,7 @@ fn print_reading(reading: &Snapshot) {
             .chip_watts
             .map(watts)
             .unwrap_or_else(|| "n/a".into())
-    );
+    ));
     if let Some(battery) = &reading.battery {
         let state = if battery.charging {
             "charging"
@@ -214,17 +231,17 @@ fn print_reading(reading: &Snapshot) {
             .battery_watts
             .map(|flow| format!("{flow:+.2} W"))
             .unwrap_or_else(|| "n/a".into());
-        println!(
+        print_line(&format!(
             "Battery {}  {state}  battery {flow}",
             percent(battery.fraction)
-        );
+        ));
         if let Some(charger) = &battery.charger {
             let optional = |value: Option<f64>, unit: &str, digits: usize| {
                 value
                     .map(|value| format!("{value:.digits$} {unit}"))
                     .unwrap_or_else(|| "n/a".into())
             };
-            println!(
+            print_line(&format!(
                 "Charger rated {} ({}, {})  input {} ({}, {})",
                 optional(charger.rated_watts, "W", 0),
                 optional(charger.rated_volts, "V", 1),
@@ -232,30 +249,30 @@ fn print_reading(reading: &Snapshot) {
                 optional(charger.input_watts, "W", 1),
                 optional(charger.input_volts, "V", 2),
                 optional(charger.input_amps, "A", 2),
-            );
+            ));
         }
     }
-    println!(
+    print_line(&format!(
         "Memory {} / {}  pressure {}",
         bytes(reading.memory.used_bytes),
         bytes(reading.memory.total_bytes),
         reading.memory.pressure
-    );
-    println!(
+    ));
+    print_line(&format!(
         "Network ↓ {}  ↑ {}",
         bytes_per_second(reading.network.download_bytes_per_second),
         bytes_per_second(reading.network.upload_bytes_per_second)
-    );
-    println!("Processes {}", reading.processes.len());
+    ));
+    print_line(&format!("Processes {}", reading.processes.len()));
     for process in reading.processes.iter().take(8) {
-        println!(
+        print_line(&format!(
             "  {:<6} {:<16} {:>8} {:>8}  {}",
             process.pid,
             process.name,
             bytes(process.memory_bytes),
             percent(process.cpu),
             process.identifier
-        );
+        ));
     }
 }
 

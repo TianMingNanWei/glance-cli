@@ -1,6 +1,18 @@
 use crate::cf::{self, CFRelease};
 use crate::model::Gpu;
 
+pub struct GpuSampler;
+
+impl GpuSampler {
+    pub fn new() -> Self {
+        Self
+    }
+
+    pub fn sample(&mut self) -> Gpu {
+        sample()
+    }
+}
+
 pub fn sample() -> Gpu {
     let mut best: Option<Gpu> = None;
     for service in cf::services("IOAccelerator") {
@@ -36,6 +48,7 @@ pub fn sample() -> Gpu {
                 frequency_hz: None,
                 power_watts: None,
                 active: None,
+                temperature_c: None,
             })
         };
         unsafe { cf::IOObjectRelease(service) };
@@ -57,6 +70,7 @@ pub fn sample() -> Gpu {
         frequency_hz: None,
         power_watts: None,
         active: None,
+        temperature_c: None,
     })
 }
 

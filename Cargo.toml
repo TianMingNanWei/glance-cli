@@ -2,13 +2,13 @@
 name = "glance"
 version = "0.1.1"
 edition = "2021"
-description = "Full-screen command-line system monitor for macOS"
+description = "Full-screen command-line system monitor for macOS, Linux, and Windows"
 authors = ["SunJiaxuan"]
 license = "MIT"
 repository = "https://github.com/TianMingNanWei/glance-cli"
 homepage = "https://github.com/TianMingNanWei/glance-cli"
 readme = "README.md"
-keywords = ["macos", "system-monitor", "tui", "apple-silicon", "btop"]
+keywords = ["system-monitor", "tui", "cli", "btop", "cross-platform"]
 categories = ["command-line-utilities"]
 rust-version = "1.88"
 publish = false
@@ -19,7 +19,28 @@ path = "src/main.rs"
 
 [dependencies]
 crossterm = "0.28"
-libc = "0.2"
 ratatui = "0.29"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = [
+    "Win32_Devices_DeviceAndDriverInstallation",
+    "Win32_Foundation",
+    "Win32_NetworkManagement_IpHelper",
+    "Win32_NetworkManagement_Ndis",
+    "Win32_Security",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_IO",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Performance",
+    "Win32_System_Power",
+    "Win32_System_ProcessStatus",
+    "Win32_System_Registry",
+    "Win32_System_SystemInformation",
+    "Win32_System_Threading",
+] }
