@@ -301,7 +301,11 @@ impl Topology {
                     kind: self.kinds[level].clone(),
                     core_count: self.counts[level],
                     utilization: if count > 0 { sum / count as f64 } else { 0.0 },
-                    frequency_hz: (f_count > 0).then(|| f_sum / f_count as f64),
+                    frequency_hz: if f_count > 0 {
+                        Some(f_sum / f_count as f64)
+                    } else {
+                        None
+                    },
                     power_watts: None,
                 }
             })

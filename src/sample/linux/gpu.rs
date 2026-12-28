@@ -27,10 +27,8 @@ impl GpuSampler {
         }
 
         if let Some(mut tegra) = sample_tegra() {
-            if tegra.name.is_empty() {
-                if let Some(name) = nvml_name.clone() {
-                    tegra.name = name;
-                }
+            if let Some(name) = nvml_name.clone() {
+                tegra.name = name;
             }
             candidates.push((false, tegra));
         }

@@ -238,7 +238,11 @@ fn cluster_frequency_hz(cores: &[usize], cpuinfo_mhz: &[f64]) -> Option<f64> {
             }
         }
     }
-    (count > 0).then(|| sum / count as f64)
+    if count > 0 {
+        Some(sum / count as f64)
+    } else {
+        None
+    }
 }
 
 fn cpuinfo_frequencies() -> Vec<f64> {

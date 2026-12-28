@@ -185,16 +185,17 @@ pub fn battery() -> Option<Battery> {
     });
 
     let minutes_remaining = magnitude_watts.filter(|w| *w > 0.1).and_then(|watts| {
-        let now_wh = energy_now.map(|uwh| uwh / 1_000_000.0).or_else(|| {
-            match (charge_now, voltage_now) {
-                (Some(uah), Some(uv)) => Some((uah * uv) / 1_000_000_000_000.0),
-                _ => None,
-            }
-        })?;
+        let now_wh =
+            energy_now
+                .map(|uwh| uwh / 1_000_000.0)
+                .or(match (charge_now, voltage_now) {
+                    (Some(uah), Some(uv)) => Some((uah * uv) / 1_000_000_000_000.0),
+                    _ => None,
+                })?;
         let full_wh =
             energy_full
                 .map(|uwh| uwh / 1_000_000.0)
-                .or_else(|| match (charge_full, voltage_now) {
+                .or(match (charge_full, voltage_now) {
                     (Some(uah), Some(uv)) => Some((uah * uv) / 1_000_000_000_000.0),
                     _ => None,
                 });
