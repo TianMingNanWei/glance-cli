@@ -1,46 +1,9 @@
 //! Apple Silicon energy, P-state residency, and die temperature. None of this needs root.
 use crate::cf::{self, CFRelease};
+use crate::sample::SocReading;
 use std::collections::HashMap;
 use std::ffi::{c_void, CString};
 use std::time::Instant;
-
-const ANE_ACTIVE_WATTS: f64 = 0.05;
-
-#[derive(Clone, Debug, Default)]
-pub struct SocReading {
-    pub cpu_watts: Option<f64>,
-    pub gpu_watts: Option<f64>,
-    pub ane_watts: Option<f64>,
-    pub dram_watts: Option<f64>,
-    pub cluster_hz: HashMap<String, f64>,
-    pub cluster_watts: HashMap<String, f64>,
-    pub gpu_hz: Option<f64>,
-    pub gpu_active: Option<f64>,
-    pub temperature_c: Option<f64>,
-}
-
-impl SocReading {
-    pub fn chip_watts(&self) -> Option<f64> {
-        let parts: Vec<f64> = [
-            self.cpu_watts,
-            self.gpu_watts,
-            self.ane_watts,
-            self.dram_watts,
-        ]
-        .into_iter()
-        .flatten()
-        .collect();
-        if parts.is_empty() {
-            None
-        } else {
-            Some(parts.iter().sum())
-        }
-    }
-
-    pub fn ane_active(&self) -> Option<bool> {
-        self.ane_watts.map(|watts| watts >= ANE_ACTIVE_WATTS)
-    }
-}
 
 pub struct SocMath;
 

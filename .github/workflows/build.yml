@@ -17,8 +17,8 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  build:
-    name: Build (universal)
+  macos:
+    name: Build (macos-universal)
     runs-on: macos-26
     steps:
       - uses: actions/checkout@v7
@@ -52,6 +52,87 @@ jobs:
 
       - uses: actions/upload-artifact@v7
         with:
-          name: glance-universal-${{ github.sha }}
+          name: glance-macos-universal-${{ github.sha }}
           path: dist/glance
+          retention-days: 14
+
+  linux:
+    name: Build (${{ matrix.label }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: linux-x86_64
+            os: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+          - label: linux-arm64
+            os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Build
+        run: cargo build --release --locked --target ${{ matrix.target }}
+
+      - name: Smoke test
+        run: |
+          bin="target/${{ matrix.target }}/release/glance"
+          "$bin" --version
+          "$bin" about
+          "$bin" snapshot
+          "$bin" snapshot --json | python3 -c "import json, sys; json.load(sys.stdin)"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: glance-${{ matrix.label }}-${{ github.sha }}
+          path: target/${{ matrix.target }}/release/glance
+          retention-days: 14
+
+  windows:
+    name: Build (${{ matrix.label }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: windows-x86_64
+            target: x86_64-pc-windows-msvc
+            smoke: true
+          - label: windows-arm64
+            target: aarch64-pc-windows-msvc
+            smoke: false
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Build
+        run: cargo build --release --locked --target ${{ matrix.target }}
+
+      - name: Smoke test
+        if: matrix.smoke
+        shell: pwsh
+        run: |
+          $bin = "target/${{ matrix.target }}/release/glance.exe"
+          & $bin --version
+          & $bin about
+          & $bin snapshot
+          $json = & $bin snapshot --json
+          $null = $json | ConvertFrom-Json
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: glance-${{ matrix.label }}-${{ github.sha }}
+          path: target/${{ matrix.target }}/release/glance.exe
           retention-days: 14
