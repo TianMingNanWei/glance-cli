@@ -2,17 +2,17 @@
 
 # Glance CLI
 
-**A btop-style system monitor for Apple silicon Macs.**
+**A btop-style system monitor for macOS, Linux, and Windows.**
 
-Every core, the GPU, the Neural Engine, power, temperature, memory, network, disk, battery, charger, and processes — on one animated screen, without root.
+Every core, the GPU, power, temperature, memory, network, disk, battery, charger, and processes — on one animated screen, without root.
 
 [![Test](https://github.com/TianMingNanWei/glance-cli/actions/workflows/test.yml/badge.svg)](https://github.com/TianMingNanWei/glance-cli/actions/workflows/test.yml)
 [![Build](https://github.com/TianMingNanWei/glance-cli/actions/workflows/build.yml/badge.svg)](https://github.com/TianMingNanWei/glance-cli/actions/workflows/build.yml)
 [![Release](https://img.shields.io/github/v/release/TianMingNanWei/glance-cli)](https://github.com/TianMingNanWei/glance-cli/releases/latest)
 [![Homebrew](https://img.shields.io/badge/dynamic/regex?url=https%3A%2F%2Fraw.githubusercontent.com%2FTianMingNanWei%2Fhomebrew-tap%2Fmain%2FFormula%2Fglance.rb&search=download%2Fv%28%5B0-9.%5D%2B%29%2F&replace=v%241&label=homebrew&logo=homebrew&logoColor=white&color=FBB040)](https://github.com/TianMingNanWei/homebrew-tap)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-![Platform](https://img.shields.io/badge/platform-macOS%2014%2B-black)
-![Apple silicon](https://img.shields.io/badge/Apple-silicon-orange)
+![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-black)
+![Arch](https://img.shields.io/badge/arch-arm64%20%7C%20x86__64-orange)
 ![Rust](https://img.shields.io/badge/rust-1.88%2B-dea584)
 
 ![Glance CLI live view](docs/screenshot.svg)
@@ -54,9 +54,9 @@ Every core, the GPU, the Neural Engine, power, temperature, memory, network, dis
 
 ## Install
 
-Requires macOS 14 or later. Power, frequency, and Neural Engine readings need Apple silicon.
+Supports macOS 14+ (Apple silicon and Intel), Linux (`x86_64` and `arm64`, including NVIDIA Jetson), and Windows 10/11 (`x86_64` and `arm64`).
 
-Install with [Homebrew](https://brew.sh) from the [TianMingNanWei/tap](https://github.com/TianMingNanWei/homebrew-tap) tap:
+**macOS and Linux** with [Homebrew](https://brew.sh) from the [TianMingNanWei/tap](https://github.com/TianMingNanWei/homebrew-tap) tap:
 
 ```bash
 brew install tianmingnanwei/tap/glance
@@ -65,16 +65,33 @@ glance
 
 Upgrade later with `brew upgrade glance`.
 
-Or download the universal binary from the [latest release](https://github.com/TianMingNanWei/glance-cli/releases/latest):
+**macOS** direct download from the [latest release](https://github.com/TianMingNanWei/glance-cli/releases/latest):
 
 ```bash
-curl -LO https://github.com/TianMingNanWei/glance-cli/releases/download/v0.1.1/glance-0.1.1-macos-universal.tar.gz
-tar -xzf glance-0.1.1-macos-universal.tar.gz
-sudo install glance-0.1.1-macos-universal/glance /usr/local/bin/glance
+curl -LO https://github.com/TianMingNanWei/glance-cli/releases/download/v0.2.0/glance-0.2.0-macos-universal.tar.gz
+tar -xzf glance-0.2.0-macos-universal.tar.gz
+sudo install glance-0.2.0-macos-universal/glance /usr/local/bin/glance
 glance
 ```
 
-The binary is not notarized. If you download it with a browser, run `xattr -d com.apple.quarantine glance` first.
+The binary is not notarized. If you download it with a browser on macOS, run `xattr -d com.apple.quarantine glance` first.
+
+**Linux** direct download (replace `x86_64` with `arm64` on ARM64 / Jetson):
+
+```bash
+curl -LO https://github.com/TianMingNanWei/glance-cli/releases/download/v0.2.0/glance-0.2.0-linux-x86_64.tar.gz
+tar -xzf glance-0.2.0-linux-x86_64.tar.gz
+sudo install glance-0.2.0-linux-x86_64/glance /usr/local/bin/glance
+glance
+```
+
+**Windows** (PowerShell, replace `x86_64` with `arm64` on ARM64):
+
+```powershell
+Invoke-WebRequest -Uri https://github.com/TianMingNanWei/glance-cli/releases/download/v0.2.0/glance-0.2.0-windows-x86_64.zip -OutFile glance.zip
+Expand-Archive glance.zip -DestinationPath .
+.\glance-0.2.0-windows-x86_64\glance.exe
+```
 
 Or install with Cargo, which needs Rust 1.88 or later ([rustup.rs](https://rustup.rs)):
 
@@ -122,27 +139,24 @@ glance --help            show usage
 
 ## Where the numbers come from
 
-Nothing needs root, `sudo`, or a helper.
+Nothing needs root, `sudo`, administrator privileges, or a helper daemon.
 
-| Reading | Source |
-| --- | --- |
-| CPU and per-core load | `host_processor_info` |
-| Cluster frequency and residency | IOReport "CPU Complex Performance States", with clock tables from the `pmgr` device-tree node |
-| CPU, GPU, Neural Engine, and memory power | IOReport "Energy Model" |
-| GPU load and memory | `IOAccelerator` performance statistics |
-| Die temperature | HID temperature sensors (`PMU tdie`) |
-| Memory and swap | `host_statistics64`, `vm.swapusage`, memory pressure level |
-| Disk | `statfs`, `IOBlockStorageDriver` statistics |
-| Network | `getifaddrs` interface counters |
-| Battery | IOPowerSources and `AppleSmartBattery` |
-| Charger | `AppleSmartBattery` `AdapterDetails` and `PowerTelemetryData` |
-| Processes | `proc_listallpids`, `proc_pidinfo`, `proc_pidpath`, app bundle `Info.plist` |
+| Reading | macOS | Linux | Windows |
+| --- | --- | --- | --- |
+| CPU & clusters | `host_processor_info`, IOReport P-states, `pmgr` | `/proc/stat`, `cpufreq` tiers & live frequency | `NtQuerySystemInformation`, `GetLogicalProcessorInformationEx`, `CallNtPowerInformation` |
+| GPU | `IOAccelerator`, IOReport | Dynamic NVML (`libnvidia-ml.so.1`), Jetson Tegra sysfs/devfreq, DRM sysfs | Dynamic NVML (`nvml.dll`), DXGI, PDH English counters |
+| Power & thermal | IOReport Energy Model, HID (`PMU tdie`) | `hwmon` (`k10temp`, `coretemp`, `ina3221`), `thermal_zone`, readable `intel-rapl` | NVML GPU power/temp, PDH thermal zone |
+| Memory | `host_statistics64`, `vm.swapusage`, pressure | `/proc/meminfo`, `/proc/pressure/memory` (PSI) | `GlobalMemoryStatusEx`, `GetPerformanceInfo` |
+| Disk | `statfs`, `IOBlockStorageDriver` | `statvfs`, `/proc/diskstats` | `GetDiskFreeSpaceExW`, PDH `PhysicalDisk` |
+| Network | `getifaddrs` | `/proc/net/dev` | IP Helper `GetIfTable2` |
+| Battery & charger | IOPowerSources, `AppleSmartBattery` | `/sys/class/power_supply/*` | `GetSystemPowerStatus`, battery IOCTL |
+| Processes | `proc_listallpids`, `proc_pidinfo`, `proc_pidpath` | `/proc/<pid>/stat`, `exe`, `cmdline` | `CreateToolhelp32Snapshot`, `GetProcessTimes`, `K32GetProcessMemoryInfo` |
 
 Limits:
 
-- Fan speed is not shown; it would need SMC access.
-- GPU frequency appears only when a device-tree clock table matches the GPU's performance states.
-- Without root, macOS only reports processes you own.
+- Fan speed is not shown.
+- On Linux, `intel-rapl` energy counters are root-only on most distributions unless readable by the user; GPU power (NVML / `amdgpu`) and Jetson `ina3221` rails work without root.
+- Without elevated privileges, macOS and Windows report only processes your user can query.
 
 ## JSON output
 
@@ -179,12 +193,12 @@ cargo test --release                # unit tests
 cargo fmt && cargo build --release  # format and build
 ```
 
-Every push and pull request runs two required checks:
+Every push and pull request runs two workflows:
 
-- **Test**: `cargo fmt --check`, `cargo clippy -D warnings`, unit tests, and an off-screen frame on macOS 14 and macOS 26, plus `cargo check` on Rust 1.88.
-- **Build**: release builds for Apple silicon and Intel, merged into a universal binary, smoke-tested, and uploaded as an artifact.
+- **Test**: `cargo fmt --check`, `cargo clippy -D warnings`, unit/integration tests, and an off-screen frame on macOS (`macos-15`, `macos-26`), Linux (`ubuntu-24.04`, `ubuntu-24.04-arm`), and Windows (`windows-latest`), plus `cargo check` on Rust 1.88 across all three operating systems.
+- **Build**: release builds and smoke tests for macOS universal, Linux (`x86_64`, `arm64`), and Windows (`x86_64`, `arm64`).
 
-Pushing a `v*` tag that matches the version in `Cargo.toml` runs **Release**, which tests, builds, packages universal, arm64, and x86_64 archives with `SHA256SUMS`, and publishes a GitHub release using that version's section of [CHANGELOG.md](CHANGELOG.md).
+Pushing a `v*` tag that matches the version in `Cargo.toml` runs **Release**, which tests, builds, packages macOS/Linux `.tar.gz` and Windows `.zip` archives with `SHA256SUMS`, and publishes a GitHub release using that version's section of [CHANGELOG.md](CHANGELOG.md).
 
 `render_preview` draws one real frame off screen, which helps when changing the layout:
 
@@ -208,16 +222,20 @@ GLANCE_DEMO=1 GLANCE_MODE=about GLANCE_COLS=120 GLANCE_ROWS=34 GLANCE_SVG=docs/a
 
 ```text
 src/
-├── main.rs      commands and the live loop
-├── tui.rs       layout, panels, bars, pop-ups, and input
-├── anim.rs      frame clock, easing, and peak hold
-├── about.rs     name, version, author, and banner
-├── model.rs     the serializable snapshot
-├── sample.rs    combines the samplers into one snapshot
-├── sample/      cpu, gpu, memory, disk and battery, network, host, process
-├── soc.rs       IOReport power and frequency, HID temperature
-├── cf.rs        CoreFoundation and IOKit bindings
-└── format.rs    units and number formatting
+├── main.rs          commands and the live loop
+├── tui.rs           layout, panels, bars, pop-ups, and input
+├── anim.rs          frame clock, easing, and peak hold
+├── about.rs         name, version, author, and banner
+├── platform.rs      OS stdio, local clock, and process termination
+├── model.rs         the serializable snapshot
+├── sample.rs        combines the platform samplers into one snapshot
+├── sample/
+│   ├── macos/       Mach, sysctl, IOKit samplers
+│   ├── linux/       procfs, sysfs, hwmon, power_supply, NVML samplers
+│   └── windows/     Win32, NtQuery, PDH, DXGI, NVML samplers
+├── soc.rs           macOS IOReport power/frequency and HID temperature
+├── cf.rs            macOS CoreFoundation and IOKit bindings
+└── format.rs        units and number formatting
 ```
 
 ## About
